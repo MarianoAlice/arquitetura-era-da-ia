@@ -1,5 +1,12 @@
 # Changelog do assistente
 
+## 2026-12-23
+- Cache de respostas isolado por empresa e pela versão do índice. Pergunta sobre a situação do próprio colaborador não é lida nem gravada no cache.
+- Reindexação remove trechos de documento revogado e invalida as respostas derivadas daquela empresa.
+- Data e hora passam a ir depois da pergunta, para o prefixo do prompt permanecer estável no cache do provider.
+- Publicação recusa documento hostil com 422. A resposta do modelo passa pela mesma política antes de chegar ao colaborador.
+- Traces saem pelo OpenTelemetry Collector. Em production o conteúdo não entra no trace; CPF e salário são redigidos antes do Jaeger.
+
 ## 2026-08-12
 - O assistente passa a receber a data e a hora atuais no início das instruções do modelo. Pedido do produto: responder perguntas que dependem do dia, como prazos de solicitação de férias.
 

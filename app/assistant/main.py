@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
 
-from . import cache, db, hr, knowledge, llm, retrieval, telemetry
+from . import cache, db, guard, hr, knowledge, llm, retrieval, telemetry
 from .prompt import build_messages
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
@@ -93,6 +93,16 @@ def ask(body: AskRequest,
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
+        with telemetry.tracer.start_as_current_span("guard.output") as guard_span:
+            problem = guard.answer_problem(answer)
+            guard_span.set_attribute("app.guard.blocked", problem is not None)
+            if problem is not None:
+                response = {"answer": guard.NOT_FOUND, "sources": []}
+                span.set_attribute("app.origin", "model")
+                if telemetry.capture_content():
+                    span.set_attribute("app.answer", response["answer"])
+                return {**response, "origin": "model"}
+
         if not personal and cache.index_version(tenant_id) == version:
             cache.put_exact(tenant_id, question, response, version)
             cache.put_semantic(tenant_id, question, embedding, response, version)
@@ -117,6 +127,9 @@ def publish_document(body: DocumentRequest,
                      x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
+    problem = guard.publication_problem(body.title, body.content)
+    if problem is not None:
+        raise HTTPException(status_code=422, detail=problem)
     knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
     return {"doc_id": body.doc_id, "reindex": knowledge.reindex(tenant_id)}
 
