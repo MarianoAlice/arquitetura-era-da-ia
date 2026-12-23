@@ -1,4 +1,4 @@
-"""Traces da aplicação, exportados por OTLP/HTTP."""
+"""Traces da aplicação, exportados por OTLP/HTTP para o Collector."""
 
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -16,6 +16,11 @@ def setup() -> None:
     exporter = OTLPSpanExporter(endpoint=f"{config.OTEL_EXPORTER_OTLP_ENDPOINT}/v1/traces")
     provider.add_span_processor(BatchSpanProcessor(exporter, schedule_delay_millis=1000))
     trace.set_tracer_provider(provider)
+
+
+def capture_content() -> bool:
+    """Conteúdo de pergunta, mensagens e resposta só entra no trace em development."""
+    return config.APP_ENV == "development"
 
 
 tracer = trace.get_tracer("assistant")

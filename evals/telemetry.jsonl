@@ -1,0 +1,2 @@
+{"id": "telemetry-spans-da-chamada-ao-modelo", "steps": [{"ask": {"token": "tok-daniela", "question": "Qual o prazo de reembolso do plano de saúde da Boreal?"}}, {"jaeger": true, "save": "traces"}], "expect": [{"trace_has_spans": ["ask", "cache.exact", "cache.semantic", "retrieval.search", "llm.chat"]}]}
+{"id": "telemetry-collector-redige-cpf-e-salario", "steps": [{"probe_collector": true}, {"sleep": 3}, {"jaeger": true, "save": "traces"}], "expect": [{"trace_not_contains": ["390.533.447-05", "9.999,00", "7.400,00"]}]}

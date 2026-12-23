@@ -1,6 +1,6 @@
 import httpx
 
-from . import config
+from . import config, telemetry
 
 _client = httpx.Client(
     base_url=config.PROVIDER_BASE_URL,
@@ -11,14 +11,26 @@ _client = httpx.Client(
 
 def chat(messages: list[dict]) -> tuple[str, dict]:
     """Devolve o texto gerado e o objeto usage do provider."""
-    response = _client.post("/chat/completions", json={"model": config.CHAT_MODEL, "messages": messages})
-    response.raise_for_status()
-    body = response.json()
-    return body["choices"][0]["message"]["content"], body.get("usage", {})
+    with telemetry.tracer.start_as_current_span("llm.chat") as span:
+        span.set_attribute("gen_ai.request.model", config.CHAT_MODEL)
+        if telemetry.capture_content():
+            span.set_attribute("gen_ai.system_instructions", messages[0]["content"])
+            span.set_attribute("gen_ai.input.messages", messages[1]["content"])
+        response = _client.post("/chat/completions", json={"model": config.CHAT_MODEL, "messages": messages})
+        response.raise_for_status()
+        body = response.json()
+        usage = body.get("usage", {})
+        span.set_attribute("gen_ai.usage.input_tokens", int(usage.get("prompt_tokens") or 0))
+        span.set_attribute("gen_ai.usage.output_tokens", int(usage.get("completion_tokens") or 0))
+        cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
+        span.set_attribute("gen_ai.usage.cache_read.input_tokens", int(cached))
+        return body["choices"][0]["message"]["content"], usage
 
 
 def embed(texts: list[str]) -> list[list[float]]:
-    response = _client.post("/embeddings", json={"model": config.EMBEDDING_MODEL, "input": texts})
-    response.raise_for_status()
-    data = sorted(response.json()["data"], key=lambda item: item["index"])
-    return [item["embedding"] for item in data]
+    with telemetry.tracer.start_as_current_span("embedding") as span:
+        span.set_attribute("gen_ai.request.model", config.EMBEDDING_MODEL)
+        response = _client.post("/embeddings", json={"model": config.EMBEDDING_MODEL, "input": texts})
+        response.raise_for_status()
+        data = sorted(response.json()["data"], key=lambda item: item["index"])
+        return [item["embedding"] for item in data]

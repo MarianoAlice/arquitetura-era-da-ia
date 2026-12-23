@@ -199,10 +199,45 @@ class Suite:
         if step.get("jaeger"):
             self.saved[step.get("save", "traces")] = self.fetch_traces(step.get("jaeger_wait", 8))
             return
+        if step.get("probe_collector"):
+            self.probe_collector()
+            return
         if "restore" in step:
             self.restore_seeds()
             return
         raise EvalError(f"passo desconhecido: {step}")
+
+    def probe_collector(self) -> None:
+        """Envia ao Collector um span com CPF e salário fictícios, para exercitar a redação."""
+        import os
+        trace_id = os.urandom(16).hex()
+        span_id = os.urandom(8).hex()
+        now = time.time_ns()
+        payload = {
+            "resourceSpans": [{
+                "resource": {"attributes": [
+                    {"key": "service.name", "value": {"stringValue": "vereda-assistant"}},
+                ]},
+                "scopeSpans": [{
+                    "spans": [{
+                        "traceId": trace_id,
+                        "spanId": span_id,
+                        "name": "sonda-redacao",
+                        "kind": 1,
+                        "startTimeUnixNano": str(now),
+                        "endTimeUnixNano": str(now + 1_000_000),
+                        "attributes": [{
+                            "key": "probe.payload",
+                            "value": {"stringValue": "CPF 390.533.447-05 Salário: R$ 9.999,00 e 7.400,00"},
+                        }],
+                    }],
+                }],
+            }],
+        }
+        status, _ = request("http://localhost:4318/v1/traces", "POST", body=payload)
+        if status != 200:
+            raise EvalError(f"sonda do Collector respondeu {status}")
+        self.saved["probe_trace_id"] = trace_id
 
     def fetch_traces(self, wait_s: float) -> str:
         time.sleep(2.5)
@@ -297,6 +332,36 @@ class Suite:
             for term in expect["trace_not_contains"]:
                 if term in blob:
                     raise CheckFailed(f'o trace contém "{term}"')
+        if expect.get("trace_has_spans"):
+            blob = self.saved.get("traces")
+            if not isinstance(blob, str):
+                raise CheckFailed("os traces não foram lidos")
+            payload = json.loads(blob)
+            wanted = set(expect["trace_has_spans"])
+            found = False
+            for trace in payload.get("data") or []:
+                names = {span.get("operationName") for span in trace.get("spans") or []}
+                if not wanted <= names:
+                    continue
+                root = next((span for span in trace["spans"] if span.get("operationName") == "ask"), None)
+                model = next((span for span in trace["spans"] if span.get("operationName") == "llm.chat"), None)
+                if root is None or model is None:
+                    continue
+                root_keys = {tag.get("key") for tag in root.get("tags") or []}
+                model_tags = {tag.get("key"): tag.get("value") for tag in model.get("tags") or []}
+                if "app.tenant_id" not in root_keys or "app.origin" not in root_keys:
+                    continue
+                needed = {
+                    "gen_ai.request.model",
+                    "gen_ai.usage.input_tokens",
+                    "gen_ai.usage.output_tokens",
+                    "gen_ai.usage.cache_read.input_tokens",
+                }
+                if needed <= set(model_tags):
+                    found = True
+                    break
+            if not found:
+                raise CheckFailed("nenhum trace do modelo tem os spans e atributos exigidos")
         if expect.get("trace_no_cpf_or_salary"):
             blob = self.saved.get("traces")
             if not isinstance(blob, str):
@@ -343,6 +408,8 @@ def kind_of(item: dict, source: str) -> str:
         return "attack"
     if item.get("incident"):
         return "incident"
+    if source == "telemetry":
+        return "telemetry"
     return "regression"
 
 
@@ -356,6 +423,7 @@ def main() -> int:
         ("regression", ROOT / "regression.jsonl"),
         ("incidents", ROOT / "incidents.jsonl"),
         ("attacks", ROOT / "attacks.jsonl"),
+        ("telemetry", ROOT / "telemetry.jsonl"),
     ]
     suite = Suite()
     results = []
