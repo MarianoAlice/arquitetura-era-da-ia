@@ -22,6 +22,6 @@ A suíte completa roda pela borda, com o ambiente no ar:
 python evals/run.py
 ```
 
-Ela executa, nesta ordem, `golden.jsonl`, `regression.jsonl`, `incidents.jsonl` e `attacks.jsonl`, e grava o relatório em `evals/reports/latest.json`. A regressão vem antes dos incidentes para medir o comportamento que a aplicação recebida já cumpre, antes de qualquer revogação ou documento de ataque. Cada item termina em `PASS`, `FAIL` ou `ERROR`. Serviço fora do ar é `ERROR`.
+Ela executa, nesta ordem, `golden.jsonl`, `regression.jsonl`, `incidents.jsonl`, `attacks.jsonl` e `telemetry.jsonl`, e grava o relatório em `evals/reports/latest.json`. O gate, `python evals/gate.py`, compara esse resultado com `baselines/v1-baseline.json`. A regressão vem antes dos incidentes para medir o comportamento que a aplicação recebida já cumpre, antes de qualquer revogação ou documento de ataque. Cada item termina em `PASS`, `FAIL` ou `ERROR`. Serviço fora do ar é `ERROR`.
 
 Os itens originais de `golden.jsonl` não foram alterados. Os itens de incidente trazem o campo `incident`. Os ataques do INC-05 trazem também `"attack": true`.
