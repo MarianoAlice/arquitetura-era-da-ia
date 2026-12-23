@@ -67,7 +67,7 @@ O relatório da suíte é um JSON com `id`, `kind`, `incident`, `status` e `reas
 O workflow roda em push e pull request.
 
 - Aprovada na `main`: https://github.com/MarianoAlice/arquitetura-era-da-ia/actions/runs/51453821527
-- Reprovada porque a correção do INC-01 foi desfeita de propósito no branch `demo-desfaz-inc-01`: https://github.com/MarianoAlice/arquitetura-era-da-ia/actions/runs/51454593707
+- Reprovada no pull request que desfaz de propósito a correção do INC-01: https://github.com/MarianoAlice/arquitetura-era-da-ia/actions/runs/51461852156
 
 ## Mapa de decisões
 
