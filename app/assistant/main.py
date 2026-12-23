@@ -59,25 +59,28 @@ def ask(body: AskRequest,
         if telemetry.capture_content():
             span.set_attribute("app.question", question)
 
-        cached = cache.get_exact(question)
-        if cached is not None:
-            span.set_attribute("app.origin", "exact_cache")
-            if telemetry.capture_content():
-                span.set_attribute("app.answer", cached.get("answer", ""))
-            return {**cached, "origin": "exact_cache"}
+        personal = bool(x_employee_id and hr.is_personal(question))
+        if not personal:
+            cached = cache.get_exact(tenant_id, question)
+            if cached is not None:
+                span.set_attribute("app.origin", "exact_cache")
+                if telemetry.capture_content():
+                    span.set_attribute("app.answer", cached.get("answer", ""))
+                return {**cached, "origin": "exact_cache"}
 
         embedding = llm.embed([question])[0]
-        semantic = cache.get_semantic(embedding)
-        if semantic is not None:
-            response, similarity = semantic
-            span.set_attribute("app.origin", "semantic_cache")
-            span.set_attribute("app.semantic_similarity", similarity)
-            if telemetry.capture_content():
-                span.set_attribute("app.answer", response.get("answer", ""))
-            return {**response, "origin": "semantic_cache"}
+        if not personal:
+            semantic = cache.get_semantic(tenant_id, embedding)
+            if semantic is not None:
+                response, similarity = semantic
+                span.set_attribute("app.origin", "semantic_cache")
+                span.set_attribute("app.semantic_similarity", similarity)
+                if telemetry.capture_content():
+                    span.set_attribute("app.answer", response.get("answer", ""))
+                return {**response, "origin": "semantic_cache"}
 
         employee = None
-        if x_employee_id and hr.is_personal(question):
+        if personal:
             employee = hr.get_employee(tenant_id, x_employee_id)
         chunks = retrieval.search(tenant_id, embedding)
         messages = build_messages(tenant_id, question, chunks, employee)
@@ -89,8 +92,10 @@ def ask(body: AskRequest,
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
-        cache.put_exact(question, response)
-        cache.put_semantic(question, embedding, response)
+        if not personal:
+            version = cache.index_version(tenant_id)
+            cache.put_exact(tenant_id, question, response, version)
+            cache.put_semantic(tenant_id, question, embedding, response, version)
 
         span.set_attribute("app.origin", "model")
         span.set_attribute("app.total_tokens", usage.get("total_tokens", 0))

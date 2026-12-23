@@ -4,7 +4,7 @@ import hashlib
 import logging
 from pathlib import Path
 
-from . import config, db, llm
+from . import cache, config, db, llm
 
 log = logging.getLogger("assistant.knowledge")
 
@@ -103,6 +103,10 @@ def reindex(tenant_id: str) -> dict:
     return summary
 
 
+def cache_version(tenant_id: str) -> None:
+    cache.index_version(tenant_id)
+
+
 def seed() -> None:
     """Carrega a base inicial de cada empresa quando o banco está vazio."""
     with db.connect() as conn:
@@ -113,4 +117,5 @@ def seed() -> None:
         for path in sorted(tenant_dir.glob("*.md")):
             title, body = parse_markdown(path.read_text(encoding="utf-8"), path.stem)
             upsert_document(tenant_dir.name, path.stem, title, body)
+        cache_version(tenant_dir.name)
         reindex(tenant_dir.name)
