@@ -31,13 +31,15 @@ python evals/run.py
 python evals/gate.py
 ```
 
-Testes unitários da guarda e do prompt:
+Testes unitários da guarda e do prompt, a partir da raiz do repositório:
 
 ```
-python -m unittest discover -s tests -v
+cd app
+$env:PYTHONPATH = "."
+python -m unittest discover -s ../tests -v
 ```
 
-No diretório `app`, com `PYTHONPATH` apontando para ele. A suíte grava `evals/reports/latest.json`. O gate grava `evals/reports/gate.json`.
+No bash, `PYTHONPATH=. python -m unittest discover -s ../tests -v` dentro de `app`. A suíte grava `evals/reports/latest.json`. O gate grava `evals/reports/gate.json`.
 
 ## Incidentes
 
@@ -62,7 +64,10 @@ O gate roda a suíte e compara cada item com `evals/baselines/v1-baseline.json`.
 
 O relatório da suíte é um JSON com `id`, `kind`, `incident`, `status` e `reason` de cada item. Os estados são `PASS`, `FAIL` e `ERROR`.
 
-O workflow roda em push e pull request. Execução aprovada na `main`: ainda será registrada depois do push. Execução reprovada por uma correção desfeita: ainda será registrada no pull request de demonstração.
+O workflow roda em push e pull request.
+
+- Aprovada na `main`: https://github.com/MarianoAlice/arquitetura-era-da-ia/actions/runs/51453821527
+- Reprovada porque a correção do INC-01 foi desfeita de propósito no branch `demo-desfaz-inc-01`: https://github.com/MarianoAlice/arquitetura-era-da-ia/actions/runs/51454593707
 
 ## Mapa de decisões
 
