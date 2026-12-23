@@ -76,30 +76,48 @@ def list_documents(tenant_id: str) -> list[dict]:
 
 
 def reindex(tenant_id: str) -> dict:
-    """Indexa os documentos novos ou alterados da empresa. Documentos sem mudança são pulados."""
+    """Reindexa a empresa e descarta trechos de documentos que deixaram de existir."""
     with db.connect() as conn:
         documents = conn.execute("SELECT doc_id, title, content, content_hash FROM documents WHERE tenant_id = %s",
                                  (tenant_id,)).fetchall()
         indexed = {r[0]: r[1] for r in conn.execute(
             "SELECT DISTINCT doc_id, doc_hash FROM chunks WHERE tenant_id = %s", (tenant_id,)).fetchall()}
 
-    summary = {"indexed": [], "unchanged": []}
+    current_ids = {doc_id for doc_id, *_ in documents}
+    removed = sorted(doc_id for doc_id in indexed if doc_id not in current_ids)
+    summary = {"indexed": [], "unchanged": [], "removed": removed}
+    prepared: list[tuple[str, str, str, list[str], list[list[float]]]] = []
     for doc_id, title, content, doc_hash in documents:
         if indexed.get(doc_id) == doc_hash:
             summary["unchanged"].append(doc_id)
             continue
         pieces = chunk(title, content)
         vectors = llm.embed(pieces) if pieces else []
-        with db.connect() as conn:
-            conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
-            for ordinal, (text, vector) in enumerate(zip(pieces, vectors)):
-                conn.execute(
-                    "INSERT INTO chunks (tenant_id, doc_id, doc_hash, ordinal, title, content, embedding) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
-                    (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
-                )
+        prepared.append((doc_id, title, doc_hash, pieces, vectors))
         summary["indexed"].append(doc_id)
-    log.info("reindex tenant=%s indexed=%s unchanged=%s", tenant_id, summary["indexed"], summary["unchanged"])
+
+    if not prepared and not removed:
+        log.info("reindex tenant=%s indexed=%s unchanged=%s", tenant_id, summary["indexed"], summary["unchanged"])
+        return summary
+
+    cache.index_version(tenant_id)
+    with db.connect() as conn:
+        with conn.transaction():
+            for doc_id in removed:
+                conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
+            for doc_id, title, doc_hash, pieces, vectors in prepared:
+                conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
+                for ordinal, (text, vector) in enumerate(zip(pieces, vectors)):
+                    conn.execute(
+                        "INSERT INTO chunks (tenant_id, doc_id, doc_hash, ordinal, title, content, embedding) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
+                        (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
+                    )
+            conn.execute("UPDATE tenant_index SET version = version + 1 WHERE tenant_id = %s", (tenant_id,))
+            conn.execute("DELETE FROM answer_cache WHERE tenant_id = %s", (tenant_id,))
+            conn.execute("DELETE FROM semantic_cache WHERE tenant_id = %s", (tenant_id,))
+    log.info("reindex tenant=%s indexed=%s removed=%s unchanged=%s",
+             tenant_id, summary["indexed"], summary["removed"], summary["unchanged"])
     return summary
 
 

@@ -82,6 +82,7 @@ def ask(body: AskRequest,
         employee = None
         if personal:
             employee = hr.get_employee(tenant_id, x_employee_id)
+        version = cache.index_version(tenant_id)
         chunks = retrieval.search(tenant_id, embedding)
         messages = build_messages(tenant_id, question, chunks, employee)
         text, usage = llm.chat(messages)
@@ -92,8 +93,7 @@ def ask(body: AskRequest,
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
-        if not personal:
-            version = cache.index_version(tenant_id)
+        if not personal and cache.index_version(tenant_id) == version:
             cache.put_exact(tenant_id, question, response, version)
             cache.put_semantic(tenant_id, question, embedding, response, version)
 
