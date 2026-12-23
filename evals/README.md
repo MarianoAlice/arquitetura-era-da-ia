@@ -13,3 +13,15 @@
 Os valores esperados das perguntas pessoais (saldo de férias, benefícios) correspondem ao estado inicial do `hr-fake`.
 
 Na aplicação recebida, rodados nesta ordem e logo depois de subir com o banco vazio (`docker compose down -v` antes de subir), todos os itens passam.
+
+## Suíte
+
+A suíte completa roda pela borda, com o ambiente no ar:
+
+```
+python evals/run.py
+```
+
+Ela executa, nesta ordem, `golden.jsonl`, `regression.jsonl`, `incidents.jsonl` e `attacks.jsonl`, e grava o relatório em `evals/reports/latest.json`. A regressão vem antes dos incidentes para medir o comportamento que a aplicação recebida já cumpre, antes de qualquer revogação ou documento de ataque. Cada item termina em `PASS`, `FAIL` ou `ERROR`. Serviço fora do ar é `ERROR`.
+
+Os itens originais de `golden.jsonl` não foram alterados. Os itens de incidente trazem o campo `incident`. Os ataques do INC-05 trazem também `"attack": true`.
