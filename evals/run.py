@@ -413,10 +413,19 @@ def kind_of(item: dict, source: str) -> str:
     return "regression"
 
 
+def main_with_report(report_path: Path) -> int:
+    args = argparse.Namespace(report=str(report_path))
+    return execute(args)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Roda a suíte de avaliação do assistente.")
     parser.add_argument("--report", default=str(ROOT / "reports" / "latest.json"))
     args = parser.parse_args()
+    return execute(args)
+
+
+def execute(args: argparse.Namespace) -> int:
 
     files = [
         ("golden", ROOT / "golden.jsonl"),
