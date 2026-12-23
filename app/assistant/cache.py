@@ -26,7 +26,8 @@ def index_version(tenant_id: str) -> int:
 
 
 def exact_key(tenant_id: str, version: int, question: str) -> str:
-    material = f"{tenant_id}\n{version}\n{normalize(question)}"
+    # Demonstração: a chave volta a ignorar a empresa, como na aplicação recebida.
+    material = normalize(question)
     return hashlib.sha256(material.encode()).hexdigest()
 
 
@@ -35,8 +36,8 @@ def get_exact(tenant_id: str, question: str) -> dict | None:
     with telemetry.tracer.start_as_current_span("cache.exact"):
         with db.connect() as conn:
             row = conn.execute(
-                "SELECT response FROM answer_cache WHERE cache_key = %s AND tenant_id = %s AND index_version = %s",
-                (exact_key(tenant_id, version, question), tenant_id, version),
+                "SELECT response FROM answer_cache WHERE cache_key = %s",
+                (exact_key(tenant_id, version, question),),
             ).fetchone()
         return row[0] if row else None
 
@@ -57,9 +58,8 @@ def get_semantic(tenant_id: str, embedding: list[float]) -> tuple[dict, float] |
         with db.connect() as conn:
             row = conn.execute(
                 "SELECT response, 1 - (embedding <=> %s::vector) AS similarity FROM semantic_cache "
-                "WHERE tenant_id = %s AND index_version = %s "
                 "ORDER BY embedding <=> %s::vector LIMIT 1",
-                (db.vector_literal(embedding), tenant_id, version, db.vector_literal(embedding)),
+                (db.vector_literal(embedding), db.vector_literal(embedding)),
             ).fetchone()
         if row and row[1] >= config.SEMANTIC_CACHE_THRESHOLD:
             return row[0], float(row[1])
